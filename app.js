@@ -48,3 +48,58 @@ function renderPads() {
 renderPads();
 
 // TODO: implement init, loadSamples, playSound, handleKey
+
+// loadSamples will be implemented in Task 4
+async function loadSamples() {
+  throw new Error('loadSamples not yet implemented');
+}
+
+function showGlobalError(msg) {
+  const el = document.createElement('div');
+  el.className = 'error-msg';
+  el.textContent = msg;
+  document.body.appendChild(el);
+}
+
+async function init() {
+  const overlay = document.getElementById('overlay');
+  const loading = document.getElementById('loading');
+
+  overlay.classList.add('hidden');
+  loading.classList.remove('hidden');
+
+  try {
+    if (!window.AudioContext && !window.webkitAudioContext) {
+      throw new Error('Web Audio API not supported');
+    }
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+    // Resume context in case browser suspended it despite user gesture
+    if (audioCtx.state === 'suspended') {
+      await audioCtx.resume();
+    }
+
+    await loadSamples();
+    loading.classList.add('hidden');
+    ready = true;
+  } catch (err) {
+    loading.classList.add('hidden');
+    if (err.message === 'Web Audio API not supported') {
+      showGlobalError('Your browser does not support Web Audio API. Please use Chrome, Firefox, or Safari.');
+    } else {
+      showGlobalError('Failed to load sounds. Is the local server running? (python3 -m http.server 8000)');
+    }
+  }
+}
+
+let initialized = false;
+
+async function handleFirstInteraction() {
+  if (initialized) return;
+  initialized = true;
+  await init();
+}
+
+// { once: true } — listener auto-removes after the first click
+document.addEventListener('click', handleFirstInteraction, { once: true });
+// Note: keydown listener is added in Task 5 — only one keydown listener total

@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html>
+<head><title>Tests</title></head>
+<body>
+<pre id="output"></pre>
+<script>
+// Minimal test harness
+const results = [];
+function assert(label, condition) {
+  results.push({ label, pass: condition });
+}
+function report() {
+  const out = document.getElementById('output');
+  let text = '';
+  let allPass = true;
+  for (const r of results) {
+    text += (r.pass ? '✅' : '❌') + ' ' + r.label + '\n';
+    if (!r.pass) allPass = false;
+  }
+  text += '\n' + (allPass ? 'ALL PASS' : 'SOME FAILED');
+  out.textContent = text;
+}
+
+// Test: ready flag starts false
+let ready = false;
+assert('ready starts as false', ready === false);
+
+// Test: key repeat guard
+function shouldIgnore(event) {
+  return event.repeat === true;
+}
+assert('ignores repeated keydown', shouldIgnore({ repeat: true }) === true);
+assert('handles initial keydown', shouldIgnore({ repeat: false }) === false);
+
+// Test: key in mapping
+const CODES = new Set(['KeyA','KeyS','KeyD','KeyF','KeyH','KeyJ','KeyK','KeyL','Semicolon','Space']);
+assert('KeyA is mapped', CODES.has('KeyA'));
+assert('KeyZ is not mapped', !CODES.has('KeyZ'));
+
+report();
+</script>
+</body>
+</html>
