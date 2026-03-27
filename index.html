@@ -19,6 +19,17 @@
       <div class="hand-group right-hand" id="right-pads"></div>
     </div>
   </main>
+  <button id="settings-btn" class="hidden" aria-label="Settings">⚙</button>
+  <div id="settings-backdrop"></div>
+  <aside id="settings-drawer">
+    <div class="settings-header">
+      <span>Settings</span>
+      <button id="settings-close">✕</button>
+    </div>
+    <div class="settings-body">
+      <!-- populated by renderSettingsSliders() -->
+    </div>
+  </aside>
   <script src="app.js"></script>
 </body>
 </html>
