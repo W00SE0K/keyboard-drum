@@ -40,7 +40,8 @@ A browser-based keyboard drum machine that lets users play high-quality drum sou
 ```
 keyboard-drum/
 ├── index.html          # Entry point, UI markup
-├── app.js              # Keyboard listener + audio engine
+├── style.css           # All styles (dark theme, pad grid, animations)
+├── app.js              # Keyboard listener + audio engine (single file, intentional)
 └── sounds/             # High-quality WAV drum samples
     ├── kick.wav
     ├── snare.wav
@@ -53,62 +54,91 @@ keyboard-drum/
     └── ride.wav
 ```
 
-To run: `python -m http.server 8000` (or any static file server) then open `http://localhost:8000`.
+`app.js` intentionally combines the keyboard listener and audio engine in a single file. No additional JS files are expected in v1.
+
+To run: `python -m http.server 8000` (or any static file server), then open `http://localhost:8000`.
 
 ---
 
 ## Key Mapping
 
+All key detection uses `event.code` (physical key position, layout-independent) not `event.key`. This ensures consistent behavior across keyboard locales.
+
 Split layout — left hand handles low/bass sounds, right hand handles attack/cymbal sounds:
 
-| Key   | Sound         | Character |
-|-------|---------------|-----------|
-| A     | Kick drum     | 둥 (deep bass) |
-| S     | Floor Tom     | 둥~ (low) |
-| D     | Mid Tom       | 둥 (mid) |
-| F     | High Tom      | 통 (high) |
-| H     | Ride cymbal   | 칭~ |
-| J     | Snare         | 탁 |
-| K     | Hi-hat Closed | 치 |
-| L     | Hi-hat Open   | 치이~ |
-| ;     | Crash cymbal  | 쾅~ |
-| Space | Kick (alt)    | 둥 (right foot feel) |
+| event.code      | Key Label | Sound         | Character |
+|-----------------|-----------|---------------|-----------|
+| `KeyA`          | A         | Kick drum     | 둥 (deep bass) |
+| `KeyS`          | S         | Floor Tom     | 둥~ (low) |
+| `KeyD`          | D         | Mid Tom       | 둥 (mid) |
+| `KeyF`          | F         | High Tom      | 통 (high) |
+| `KeyH`          | H         | Ride cymbal   | 칭~ |
+| `KeyJ`          | J         | Snare         | 탁 |
+| `KeyK`          | K         | Hi-hat Closed | 치 |
+| `KeyL`          | L         | Hi-hat Open   | 치이~ |
+| `Semicolon`     | ;         | Crash cymbal  | 쾅~ |
+| `Space`         | Space     | Kick (alt)    | 둥 (right foot feel) |
+
+`event.preventDefault()` must be called for `Space` (prevents page scroll) and should be called for all mapped keys to avoid unintended browser behaviors (e.g., find-in-page, scrolling).
+
+---
+
+## Initialization Flow
+
+Browser autoplay policy requires `AudioContext` to be created after a user gesture. The initialization happens in two phases:
+
+**Phase 1 — Page load:**
+- Render the UI immediately with all pads shown
+- Display an overlay or prompt: "Click anywhere or press a key to enable audio"
+- Do not create `AudioContext` yet
+
+**Phase 2 — First interaction (click or keydown):**
+- Create `AudioContext`
+- Show loading indicator (e.g., "Loading sounds…")
+- Fetch all 9 WAV files and decode via `decodeAudioData()`
+- When all buffers are ready: hide loading indicator, enable playback
+- Dismiss the "enable audio" prompt
+
+If the user presses a key before samples finish loading, ignore the hit (do not attempt playback).
 
 ---
 
 ## Audio Engine
 
-### Sample Loading (startup)
-1. On page load, fetch all WAV files from `sounds/`
+### Sample Loading
+1. Fetch all WAV files from `sounds/` via `fetch()`
 2. Decode each via `AudioContext.decodeAudioData()`
-3. Store decoded `AudioBuffer` objects in a keyed map
-4. Show "loading" state until all buffers are ready
+3. Store decoded `AudioBuffer` objects in a keyed map (`{ code: AudioBuffer }`)
+4. Track load progress; mark app as ready only when all buffers are decoded
 
 ### Playback (per key hit)
 1. Create new `AudioBufferSourceNode` from the stored buffer
 2. Connect to `AudioContext.destination`
 3. Call `source.start()` — immediate playback, ~1–5ms latency
-4. Each hit creates its own node → full polyphony (rapid repeated hits work correctly)
+4. Each hit creates its own node → full polyphony (rapid repeated hits play independently)
 
-### Hi-hat Choking
-- Track the currently playing open hi-hat node in a variable
-- When Closed hi-hat (K) is triggered, call `openHihatNode.stop()` before starting the closed sound
-- Simulates real hi-hat physics
+### Hi-hat Choking (one direction only)
+- When **Closed hi-hat** (`KeyK`) is triggered: stop the currently playing open hi-hat node (if any), then play the closed sound
+- When **Open hi-hat** (`KeyL`) is triggered: play normally, no choking of closed hi-hat (real hi-hat behavior)
+- Guard: wrap `openHihatNode.stop()` in a try/catch (or check a `playing` flag) to handle the case where the open hi-hat has already finished playing naturally, which would otherwise throw a `DOMException`
+- Store the open hi-hat `AudioBufferSourceNode` reference in a module-level variable; set it to `null` after it ends or is stopped
 
 ### Key Repeat Prevention
-- Use `keydown` event with `event.repeat` check — ignore held keys, only trigger on initial press
-- Prevents machine-gun effect when a key is held down
+- Listen on `keydown` event; check `event.repeat === true` and return early if so
+- Prevents machine-gun effect when a key is held
 
 ---
 
 ## UI Design
 
-- **Dark background** (#0a0a0a or similar) — studio / MPC aesthetic
-- **Pad grid** displaying all mapped keys with their sound names
-- **Active flash** — brief highlight animation on the pad when its key is pressed
-- **Left/right visual split** — left pads grouped separately from right pads
-- **Loading indicator** — shown while samples are being fetched and decoded
-- No volume controls, no settings — purely play-focused in v1
+- **Background:** very dark (#0a0a0a or similar)
+- **Pad grid:** two groups of pads — left group (A S D F) and right group (H J K L ; ) — laid out to visually reflect the two-hand split
+- Each pad shows: the key label (e.g., "A") and the sound name (e.g., "Kick")
+- **Active flash:** on keypress, the pad highlights for ~100ms (background color or border glow), then returns to default. Implemented via a CSS class toggled in JS with a `setTimeout` to remove it.
+- **Loading indicator:** text or spinner shown during sample decoding phase
+- **"Enable audio" prompt:** shown on initial page load before first interaction; dismissed on first click/keydown
+
+No volume controls, no settings, no other interactive elements in v1.
 
 ---
 
@@ -119,22 +149,23 @@ Samples must be sourced separately and placed in `sounds/`. Recommended free sou
 - Hydrogen Drum Machine open-source kits
 - MT-Power Drum Kit (free download)
 
-Target quality: 24-bit WAV, 44.1kHz, single-hit samples (not loops).
+Target quality: 24-bit WAV, 44.1kHz, single-hit samples (not loops). Keep individual file sizes reasonable (ideally under 500KB each) to ensure fast load times on localhost.
 
 ---
 
 ## Error Handling
 
-- If a sample fails to load → log warning, skip that pad (others still work)
-- `AudioContext` suspended state (browser autoplay policy) → show "Click to enable audio" prompt on first interaction
-- If `AudioContext` not supported → show browser compatibility message
+- **Individual sample load failure:** log a warning to console, mark that pad as unavailable; all other pads still work
+- **All samples fail to load** (e.g., `sounds/` directory missing or server not running): show a visible error message on the page explaining that sounds could not be loaded and how to fix it (check server setup)
+- **`AudioContext` not supported:** show a browser compatibility message (Chrome/Firefox/Safari all support it; this is a last-resort fallback)
+- **`AudioContext` suspended:** handled by the initialization flow — context is only created after a user gesture, so suspension is unlikely; if it occurs anyway, resume via `audioContext.resume()`
 
 ---
 
 ## Success Criteria
 
-- All mapped keys produce sound with no perceptible delay
-- Rapid repeated hits (e.g. hi-hat rolls) play each hit independently
-- Hi-hat open is silenced when closed hi-hat is hit
+- All mapped keys produce sound with no perceptible delay after the initialization phase
+- Rapid repeated hits (e.g., hi-hat rolls) play each hit independently without cutting each other off
+- Hi-hat open sound is silenced when closed hi-hat is triggered; the reverse does not choke
 - App works while YouTube or music plays in another tab
-- Page loads and is ready to play within 3 seconds on a normal connection
+- Individual sample files are kept under 500KB to ensure fast loading on localhost
