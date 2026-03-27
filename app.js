@@ -88,6 +88,8 @@ function markPadUnavailable(code) {
 
 function playSound(code) {
   if (!ready) return;
+  // Re-resume if browser suspended the context (e.g. background tab on mobile)
+  if (audioCtx.state === 'suspended') audioCtx.resume();
   const buffer = buffers[code];
   if (!buffer) return; // pad unavailable
 
