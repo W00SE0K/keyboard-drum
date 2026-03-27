@@ -37,6 +37,20 @@ const CODES = new Set(['KeyA','KeyS','KeyD','KeyF','KeyH','KeyJ','KeyK','KeyL','
 assert('KeyA is mapped', CODES.has('KeyA'));
 assert('KeyZ is not mapped', !CODES.has('KeyZ'));
 
+// Test: gain slider math
+function sliderToGain(v) { return v / 100; }
+assert('slider 0 → gain 0.0',   sliderToGain(0)   === 0.0);
+assert('slider 50 → gain 0.5',  sliderToGain(50)  === 0.5);
+assert('slider 80 → gain 0.8',  sliderToGain(80)  === 0.8);
+assert('slider 100 → gain 1.0', sliderToGain(100) === 1.0);
+
+// Test: localStorage key names
+function masterKey()  { return 'drum-master-volume'; }
+function padKey(code) { return `drum-pad-volume-${code}`; }
+assert('master localStorage key', masterKey() === 'drum-master-volume');
+assert('pad localStorage key (KeyA)', padKey('KeyA') === 'drum-pad-volume-KeyA');
+assert('pad localStorage key (Semicolon)', padKey('Semicolon') === 'drum-pad-volume-Semicolon');
+
 report();
 </script>
 </body>

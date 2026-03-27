@@ -5,6 +5,8 @@ let audioCtx = null;
 let buffers = {};       // { code: AudioBuffer }
 let ready = false;      // true when all samples loaded
 let openHihatNode = null; // currently playing open hi-hat node
+let masterGain = null;
+let padGains = {};   // { code: GainNode } — Space aliased to KeyA
 
 // Key mapping — uses event.code (physical key, layout-independent)
 const PAD_DEFINITIONS = [
@@ -104,7 +106,7 @@ function playSound(code) {
 
   const source = audioCtx.createBufferSource();
   source.buffer = buffer;
-  source.connect(audioCtx.destination);
+  source.connect(padGains[code]);
   source.start();
 
   // Track open hi-hat node for choking
@@ -142,12 +144,27 @@ async function init() {
     if (!window.AudioContext && !window.webkitAudioContext) {
       throw new Error('Web Audio API not supported');
     }
-    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
 
     // Resume context in case browser suspended it despite user gesture
     if (audioCtx.state === 'suspended') {
       await audioCtx.resume();
     }
+
+    // Create master gain node
+    masterGain = audioCtx.createGain();
+    masterGain.gain.value = 0.8;
+    masterGain.connect(audioCtx.destination);
+
+    // Create per-pad gain nodes (Space aliased to KeyA)
+    for (const pad of PAD_DEFINITIONS) {
+      if (pad.code === 'Space') continue;
+      const g = audioCtx.createGain();
+      g.gain.value = 1.0;
+      g.connect(masterGain);
+      padGains[pad.code] = g;
+    }
+    padGains['Space'] = padGains['KeyA'];
 
     await loadSamples();
     loading.classList.add('hidden');
