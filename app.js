@@ -47,7 +47,6 @@ function renderPads() {
 
 renderPads();
 
-// TODO: implement init, loadSamples, playSound, handleKey
 
 async function loadSamples() {
   // Cache by filename using Promises (not resolved values) so concurrent
