@@ -87,6 +87,76 @@ function markPadUnavailable(code) {
   if (el) el.classList.add('unavailable');
 }
 
+function initSettings() {
+  const masterVal = parseInt(localStorage.getItem('drum-master-volume') ?? '80', 10);
+  masterGain.gain.setTargetAtTime(masterVal / 100, audioCtx.currentTime, 0.015);
+
+  for (const pad of PAD_DEFINITIONS) {
+    if (pad.code === 'Space') continue;
+    const val = parseInt(localStorage.getItem(`drum-pad-volume-${pad.code}`) ?? '100', 10);
+    padGains[pad.code].gain.setTargetAtTime(val / 100, audioCtx.currentTime, 0.015);
+  }
+
+  renderSettingsSliders();
+}
+
+function renderSettingsSliders() {
+  const body = document.querySelector('.settings-body');
+  body.innerHTML = '';
+
+  // Master volume
+  const masterTitle = document.createElement('div');
+  masterTitle.className = 'volume-section-title';
+  masterTitle.textContent = 'Master Volume';
+  body.appendChild(masterTitle);
+
+  const masterRow = document.createElement('div');
+  masterRow.className = 'volume-row';
+  const masterVal = parseInt(localStorage.getItem('drum-master-volume') ?? '80', 10);
+  masterRow.innerHTML = `
+    <input type="range" min="0" max="100" value="${masterVal}" id="slider-master">
+    <span class="vol-value">${masterVal}%</span>
+  `;
+  body.appendChild(masterRow);
+
+  const masterSlider = masterRow.querySelector('input');
+  const masterValEl = masterRow.querySelector('.vol-value');
+  masterSlider.addEventListener('input', () => {
+    const v = parseInt(masterSlider.value, 10);
+    masterGain.gain.setTargetAtTime(v / 100, audioCtx.currentTime, 0.015);
+    masterValEl.textContent = `${v}%`;
+    localStorage.setItem('drum-master-volume', String(v));
+  });
+
+  const divider = document.createElement('hr');
+  divider.className = 'volume-divider';
+  body.appendChild(divider);
+
+  // Per-pad sliders (Space excluded)
+  for (const pad of PAD_DEFINITIONS) {
+    if (pad.code === 'Space') continue;
+    const val = parseInt(localStorage.getItem(`drum-pad-volume-${pad.code}`) ?? '100', 10);
+    const row = document.createElement('div');
+    row.className = 'volume-row';
+    row.innerHTML = `
+      <span class="pad-key">${pad.label}</span>
+      <span class="pad-name">${pad.sound}</span>
+      <input type="range" min="0" max="100" value="${val}">
+      <span class="vol-value">${val}%</span>
+    `;
+    body.appendChild(row);
+
+    const slider = row.querySelector('input');
+    const valEl = row.querySelector('.vol-value');
+    slider.addEventListener('input', () => {
+      const v = parseInt(slider.value, 10);
+      padGains[pad.code].gain.setTargetAtTime(v / 100, audioCtx.currentTime, 0.015);
+      valEl.textContent = `${v}%`;
+      localStorage.setItem(`drum-pad-volume-${pad.code}`, String(v));
+    });
+  }
+}
+
 function playSound(code) {
   if (!ready) return;
   // Re-resume if browser suspended the context (e.g. background tab on mobile)
@@ -174,8 +244,10 @@ async function init() {
     padGains['Space'] = kickGain;
 
     await loadSamples();
+    initSettings();
     loading.classList.add('hidden');
     ready = true;
+    document.getElementById('settings-btn').classList.remove('hidden');
   } catch (err) {
     console.error(err);
     if (audioCtx) {
