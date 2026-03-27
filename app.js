@@ -9,7 +9,7 @@ let openHihatNode = null; // currently playing open hi-hat node
 // Key mapping — uses event.code (physical key, layout-independent)
 const PAD_DEFINITIONS = [
   // Left hand
-  { code: 'KeyA',     label: 'A', sound: 'kick',         file: 'kick.wav',         hand: 'left'  },
+  { code: 'KeyA',     label: 'A', sound: 'Kick',         file: 'kick.wav',         hand: 'left'  },
   { code: 'KeyS',     label: 'S', sound: 'Floor Tom',    file: 'tom-floor.wav',    hand: 'left'  },
   { code: 'KeyD',     label: 'D', sound: 'Mid Tom',      file: 'tom-mid.wav',      hand: 'left'  },
   { code: 'KeyF',     label: 'F', sound: 'High Tom',     file: 'tom-high.wav',     hand: 'left'  },
