@@ -87,13 +87,19 @@ function markPadUnavailable(code) {
   if (el) el.classList.add('unavailable');
 }
 
+function readVolume(key, defaultVal) {
+  const parsed = parseInt(localStorage.getItem(key) ?? String(defaultVal), 10);
+  const val = Number.isFinite(parsed) ? parsed : defaultVal;
+  return Math.min(100, Math.max(0, val));
+}
+
 function initSettings() {
-  const masterVal = parseInt(localStorage.getItem('drum-master-volume') ?? '80', 10);
+  const masterVal = readVolume('drum-master-volume', 80);
   masterGain.gain.setTargetAtTime(masterVal / 100, audioCtx.currentTime, 0.015);
 
   for (const pad of PAD_DEFINITIONS) {
     if (pad.code === 'Space') continue;
-    const val = parseInt(localStorage.getItem(`drum-pad-volume-${pad.code}`) ?? '100', 10);
+    const val = readVolume(`drum-pad-volume-${pad.code}`, 100);
     padGains[pad.code].gain.setTargetAtTime(val / 100, audioCtx.currentTime, 0.015);
   }
 
@@ -112,7 +118,7 @@ function renderSettingsSliders() {
 
   const masterRow = document.createElement('div');
   masterRow.className = 'volume-row';
-  const masterVal = parseInt(localStorage.getItem('drum-master-volume') ?? '80', 10);
+  const masterVal = readVolume('drum-master-volume', 80);
   masterRow.innerHTML = `
     <input type="range" min="0" max="100" value="${masterVal}" id="slider-master">
     <span class="vol-value">${masterVal}%</span>
@@ -135,7 +141,7 @@ function renderSettingsSliders() {
   // Per-pad sliders (Space excluded)
   for (const pad of PAD_DEFINITIONS) {
     if (pad.code === 'Space') continue;
-    const val = parseInt(localStorage.getItem(`drum-pad-volume-${pad.code}`) ?? '100', 10);
+    const val = readVolume(`drum-pad-volume-${pad.code}`, 100);
     const row = document.createElement('div');
     row.className = 'volume-row';
     row.innerHTML = `
