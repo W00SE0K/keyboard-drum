@@ -11,12 +11,17 @@ let padGains = {};   // { code: GainNode } — Space aliased to KeyA
 // Loop station state — 3 independent tracks
 const NUM_TRACKS = 3;
 const tracks = Array.from({ length: NUM_TRACKS }, () => ({
-  state: 'idle',          // 'idle' | 'recording' | 'playing'
+  state: 'idle',          // 'idle' | 'recording' | 'playing' | 'paused'
   events: [],             // [{ code, offsetSec }]
   durationSec: 0,
   recordStartAudioTime: 0,
   loopTimeoutId: null,
 }));
+
+// Master loop anchor — audio time when the first loop started playing.
+// All subsequent loops snap their duration to a multiple of the master and
+// start on the next master grid boundary so they stay phase-locked.
+let masterAnchorTime = null;
 
 // Key mapping — uses event.code (physical key, layout-independent)
 const PAD_DEFINITIONS = [
@@ -265,22 +270,176 @@ function startRecording(trackIndex) {
   updateLoopUI(trackIndex);
 }
 
+// Estimate the median interval between consecutive beats
+function estimateBeatUnit(events) {
+  const intervals = [];
+  for (let i = 1; i < events.length; i++) {
+    const d = events[i].offsetSec - events[i - 1].offsetSec;
+    if (d > 0.05) intervals.push(d);
+  }
+  if (intervals.length === 0) return 0.2;
+  intervals.sort((a, b) => a - b);
+  return intervals[Math.floor(intervals.length / 2)];
+}
+
+// Check if events align when shifted by `period` (same instruments, same timing ±tolerance)
+function eventsAlignAtPeriod(events, period, tolerance = 0.12) {
+  const firstCycle = events.filter(e => e.offsetSec < period);
+  const secondCycle = events.filter(
+    e => e.offsetSec >= period && e.offsetSec < period * 2
+  );
+  if (firstCycle.length < 2) return false;
+  if (secondCycle.length !== firstCycle.length) return false;
+  for (let i = 0; i < firstCycle.length; i++) {
+    if (Math.abs(secondCycle[i].offsetSec - (firstCycle[i].offsetSec + period)) > tolerance) return false;
+    if (firstCycle[i].code !== secondCycle[i].code) return false;
+  }
+  return true;
+}
+
+// Detect the intended musical loop length:
+// 1) Trim leading silence — shift all events so first hit is at t=0.
+// 2) If the user played a repeating pattern (2x, 3x, 4x), use that period.
+// 3) Otherwise trim trailing silence to last beat + one beat unit.
+function smartLoopDuration(events, rawDuration) {
+  if (events.length < 2) return rawDuration;
+
+  // Trim leading silence
+  const leadOffset = events[0].offsetSec;
+  if (leadOffset > 0.05) {
+    for (const e of events) e.offsetSec -= leadOffset;
+  }
+
+  // Duration with trailing silence trimmed
+  const trimmed = events[events.length - 1].offsetSec + estimateBeatUnit(events);
+
+  // Try to detect a repeating pattern
+  for (const divisor of [2, 3, 4]) {
+    const period = trimmed / divisor;
+    if (period >= 0.3 && eventsAlignAtPeriod(events, period)) {
+      // Keep only the first cycle's events — the rest are duplicates
+      const firstCycleCount = events.filter(e => e.offsetSec < period).length;
+      events.splice(firstCycleCount);
+      return period;
+    }
+  }
+
+  return trimmed;
+}
+
+// Return the duration of the first already-playing loop (the master), excluding the given track.
+function getMasterDuration(excludeIndex) {
+  for (let i = 0; i < tracks.length; i++) {
+    if (i === excludeIndex) continue;
+    const t = tracks[i];
+    if ((t.state === 'playing' || t.state === 'paused') && t.durationSec > 0) {
+      return t.durationSec;
+    }
+  }
+  return null;
+}
+
+// Find the nearest clean beat subdivision for BPMs 60–240.
+// Covers straight notes (quarter/8th/16th) AND triplet subdivisions (1/3, 1/6, 1/12 of a beat).
+function snapToClearBeatUnit(raw) {
+  let best = raw;
+  let bestDiff = Infinity;
+  for (let bpm = 60; bpm <= 240; bpm++) {
+    const quarter = 60 / bpm;
+    const candidates = [
+      quarter,          // quarter note
+      quarter / 2,      // 8th note
+      quarter / 4,      // 16th note
+      quarter * 2 / 3,  // quarter-note triplet
+      quarter / 3,      // 8th-note triplet
+      quarter / 6,      // 16th-note triplet
+    ];
+    for (const unit of candidates) {
+      if (unit < 0.05 || unit > 0.6) continue;
+      const diff = Math.abs(raw - unit);
+      if (diff < bestDiff) { bestDiff = diff; best = unit; }
+    }
+  }
+  return best;
+}
+
+// Snap the loop duration to the nearest clean musical length, without touching
+// individual event timings (preserves all rhythmic feel including swing/triplets).
+//
+// Strategy: try dividing the loop into N beats (2,3,4,6,8,12,16,24,32) and for
+// each candidate beat unit, snap it to the nearest standard subdivision via
+// snapToClearBeatUnit. Pick whichever (N, unit) pair produces the smallest
+// deviation from the original duration.
+function quantizeLoop(events, loopDuration) {
+  const beatCounts = [2, 3, 4, 6, 8, 12, 16, 24, 32];
+  let bestDuration = loopDuration;
+  let bestDiff = Infinity;
+
+  for (const n of beatCounts) {
+    const rawUnit = loopDuration / n;
+    if (rawUnit < 0.05 || rawUnit > 0.8) continue;
+    const cleanUnit = snapToClearBeatUnit(rawUnit);
+    const cleanDuration = n * cleanUnit;
+    const diff = Math.abs(cleanDuration - loopDuration);
+    if (diff < bestDiff) {
+      bestDiff = diff;
+      bestDuration = cleanDuration;
+    }
+  }
+
+  return bestDuration;
+}
+
 function stopRecording(trackIndex) {
   if (!ready) return;
   const track = tracks[trackIndex];
   if (track.state !== 'recording') return;
-  const durationSec = audioCtx.currentTime - track.recordStartAudioTime;
-  if (durationSec < 0.2) {
+  const rawDuration = audioCtx.currentTime - track.recordStartAudioTime;
+  if (rawDuration < 0.2) {
     // Too short — discard and return to idle
     track.state = 'idle';
     track.events = [];
     updateLoopUI(trackIndex);
     return;
   }
-  track.durationSec = durationSec;
+  const smartDur = smartLoopDuration(track.events, rawDuration);
+  // Auto-correct to a clean beat grid derived from the user's own playing
+  track.durationSec = quantizeLoop(track.events, smartDur);
+
+  const masterDur = getMasterDuration(trackIndex);
+  if (masterDur) {
+    // Phase-align: start on the next master grid boundary
+    const elapsed = audioCtx.currentTime - masterAnchorTime;
+    const remainder = masterDur - (elapsed % masterDur);
+    const startTime = audioCtx.currentTime + remainder;
+    track.state = 'playing';
+    updateLoopUI(trackIndex);
+    scheduleLoop(trackIndex, startTime);
+  } else {
+    masterAnchorTime = audioCtx.currentTime + 0.02;
+    track.state = 'playing';
+    updateLoopUI(trackIndex);
+    scheduleLoop(trackIndex, masterAnchorTime);
+  }
+}
+
+function pauseTrack(trackIndex) {
+  const track = tracks[trackIndex];
+  if (track.state !== 'playing') return;
+  if (track.loopTimeoutId !== null) {
+    clearTimeout(track.loopTimeoutId);
+    track.loopTimeoutId = null;
+  }
+  track.state = 'paused';
+  updateLoopUI(trackIndex);
+}
+
+function resumeTrack(trackIndex) {
+  const track = tracks[trackIndex];
+  if (track.state !== 'paused') return;
   track.state = 'playing';
   updateLoopUI(trackIndex);
-  scheduleLoop(trackIndex, audioCtx.currentTime + 0.02); // 20ms lookahead
+  scheduleLoop(trackIndex, audioCtx.currentTime + 0.02);
 }
 
 function clearTrack(trackIndex) {
@@ -293,28 +452,45 @@ function clearTrack(trackIndex) {
   track.events = [];
   track.durationSec = 0;
   updateLoopUI(trackIndex);
+  // If no loops are playing anymore, reset the master anchor
+  if (tracks.every(t => t.state === 'idle')) masterAnchorTime = null;
 }
 
 function updateLoopUI(trackIndex) {
   const track = tracks[trackIndex];
   const recBtn = document.getElementById(`loop-rec-${trackIndex}`);
+  const pauseBtn = document.getElementById(`loop-pause-${trackIndex}`);
   const clearBtn = document.getElementById(`loop-clear-${trackIndex}`);
-  if (!recBtn || !clearBtn) return;
+  if (!recBtn || !pauseBtn || !clearBtn) return;
 
-  // Reset classes
+  // Reset
   recBtn.classList.remove('is-recording', 'is-playing');
   recBtn.disabled = false;
+  pauseBtn.disabled = true;
+  pauseBtn.classList.remove('is-paused');
   clearBtn.disabled = true;
 
   if (track.state === 'idle') {
     recBtn.textContent = '● REC';
+    pauseBtn.textContent = '⏸';
   } else if (track.state === 'recording') {
     recBtn.textContent = '■ STOP';
     recBtn.classList.add('is-recording');
+    pauseBtn.textContent = '⏸';
   } else if (track.state === 'playing') {
     recBtn.textContent = '▶ PLAYING';
     recBtn.classList.add('is-playing');
     recBtn.disabled = true;
+    pauseBtn.disabled = false;
+    pauseBtn.textContent = '⏸';
+    clearBtn.disabled = false;
+  } else if (track.state === 'paused') {
+    recBtn.textContent = '▶ PLAYING';
+    recBtn.classList.add('is-playing');
+    recBtn.disabled = true;
+    pauseBtn.disabled = false;
+    pauseBtn.textContent = '▶';
+    pauseBtn.classList.add('is-paused');
     clearBtn.disabled = false;
   }
 }
@@ -443,6 +619,7 @@ document.getElementById('settings-backdrop').addEventListener('click', toggleSet
 // Loop station button handlers
 document.addEventListener('click', (e) => {
   const recBtn = e.target.closest('.loop-btn--rec');
+  const pauseBtn = e.target.closest('.loop-btn--pause');
   const clearBtn = e.target.closest('.loop-btn--clear');
 
   if (recBtn && !recBtn.disabled) {
@@ -457,6 +634,13 @@ document.addEventListener('click', (e) => {
     } else if (track.state === 'recording') {
       stopRecording(trackIndex);
     }
+  }
+
+  if (pauseBtn && !pauseBtn.disabled) {
+    const trackIndex = parseInt(pauseBtn.dataset.track, 10);
+    const track = tracks[trackIndex];
+    if (track.state === 'playing') pauseTrack(trackIndex);
+    else if (track.state === 'paused') resumeTrack(trackIndex);
   }
 
   if (clearBtn && !clearBtn.disabled) {

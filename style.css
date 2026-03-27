@@ -170,6 +170,23 @@ body {
   border-color: #206030;
 }
 
+/* PAUSE button */
+.loop-btn--pause {
+  color: #555;
+  border-color: #333;
+  min-width: 2.2rem;
+}
+
+.loop-btn--pause:not(:disabled) {
+  color: #aaa;
+  border-color: #555;
+}
+
+.loop-btn--pause.is-paused:not(:disabled) {
+  color: #40c060;
+  border-color: #206030;
+}
+
 /* CLEAR button */
 .loop-btn--clear {
   color: #666;
