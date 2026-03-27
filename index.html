@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Keyboard Drum</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="overlay" class="overlay">
+    <p>Click anywhere or press a key to enable audio</p>
+  </div>
+  <div id="loading" class="loading hidden">
+    <p>Loading sounds…</p>
+  </div>
+  <main id="app">
+    <div class="drum-kit">
+      <div class="hand-group left-hand" id="left-pads"></div>
+      <div class="hand-group right-hand" id="right-pads"></div>
+    </div>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>
