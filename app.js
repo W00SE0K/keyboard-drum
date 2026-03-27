@@ -106,7 +106,9 @@ function playSound(code) {
 
   const source = audioCtx.createBufferSource();
   source.buffer = buffer;
-  source.connect(padGains[code]);
+  const gain = padGains[code];
+  if (!gain) return;
+  source.connect(gain);
   source.start();
 
   // Track open hi-hat node for choking
@@ -134,6 +136,9 @@ function showGlobalError(msg) {
 }
 
 async function init() {
+  masterGain = null;
+  padGains = {};
+
   const overlay = document.getElementById('overlay');
   const loading = document.getElementById('loading');
 
@@ -164,7 +169,9 @@ async function init() {
       g.connect(masterGain);
       padGains[pad.code] = g;
     }
-    padGains['Space'] = padGains['KeyA'];
+    const kickGain = padGains['KeyA'];
+    if (!kickGain) throw new Error('padGains: KeyA must be defined before aliasing Space');
+    padGains['Space'] = kickGain;
 
     await loadSamples();
     loading.classList.add('hidden');
