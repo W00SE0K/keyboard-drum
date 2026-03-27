@@ -86,6 +86,37 @@ function markPadUnavailable(code) {
   if (el) el.classList.add('unavailable');
 }
 
+function playSound(code) {
+  if (!ready) return;
+  const buffer = buffers[code];
+  if (!buffer) return; // pad unavailable
+
+  // Hi-hat choke: if closed hi-hat is triggered, stop the open hi-hat
+  if (code === 'KeyK' && openHihatNode) {
+    try {
+      openHihatNode.stop();
+    } catch (_) {
+      // Node already finished — safe to ignore
+    }
+    openHihatNode = null;
+  }
+
+  const source = audioCtx.createBufferSource();
+  source.buffer = buffer;
+  source.connect(audioCtx.destination);
+  source.start();
+
+  // Track open hi-hat node for choking
+  if (code === 'KeyL') {
+    openHihatNode = source;
+    source.onended = () => {
+      if (openHihatNode === source) openHihatNode = null;
+    };
+  }
+}
+
+function flashPad(code) { /* stub — implemented in Task 6 */ }
+
 function showGlobalError(msg) {
   const el = document.createElement('div');
   el.className = 'error-msg';
@@ -144,4 +175,25 @@ async function handleFirstInteraction() {
 
 // initialized guard handles deduplication; no { once: true } so retry is possible
 document.addEventListener('click', handleFirstInteraction);
-// Note: keydown listener is added in Task 5 — only one keydown listener total
+
+// Build the set once at module level for efficiency
+const MAPPED_CODES = new Set(PAD_DEFINITIONS.map(p => p.code));
+
+document.addEventListener('keydown', (e) => {
+  // Always preventDefault for ALL mapped keys to prevent browser defaults
+  // (Space scrolls page, L may open find bar in some browsers, etc.)
+  // Do this BEFORE checking initialized so it applies on first keypress too.
+  if (MAPPED_CODES.has(e.code)) e.preventDefault();
+
+  if (!initialized) {
+    handleFirstInteraction();
+    return;
+  }
+
+  if (e.repeat) return;
+  if (!MAPPED_CODES.has(e.code)) return;
+
+  playSound(e.code);
+  flashPad(e.code);
+  // Note: Space has no pad element — flashPad('Space') silently no-ops (by design)
+});
