@@ -8,6 +8,16 @@ let openHihatNode = null; // currently playing open hi-hat node
 let masterGain = null;
 let padGains = {};   // { code: GainNode } — Space aliased to KeyA
 
+// Loop station state — 3 independent tracks
+const NUM_TRACKS = 3;
+const tracks = Array.from({ length: NUM_TRACKS }, () => ({
+  state: 'idle',          // 'idle' | 'recording' | 'playing'
+  events: [],             // [{ code, offsetSec }]
+  durationSec: 0,
+  recordStartAudioTime: 0,
+  loopTimeoutId: null,
+}));
+
 // Key mapping — uses event.code (physical key, layout-independent)
 const PAD_DEFINITIONS = [
   // Left hand
@@ -187,6 +197,16 @@ function playSound(code) {
     openHihatNode = null;
   }
 
+  // Capture hit into any actively recording tracks
+  for (const track of tracks) {
+    if (track.state === 'recording') {
+      track.events.push({
+        code,
+        offsetSec: audioCtx.currentTime - track.recordStartAudioTime,
+      });
+    }
+  }
+
   const source = audioCtx.createBufferSource();
   source.buffer = buffer;
   const gain = padGains[code];
@@ -200,6 +220,102 @@ function playSound(code) {
     source.onended = () => {
       if (openHihatNode === source) openHihatNode = null;
     };
+  }
+}
+
+function scheduleHit(code, audioTime) {
+  if (!ready) return;
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+  const buffer = buffers[code];
+  if (!buffer) return;
+
+  const source = audioCtx.createBufferSource();
+  source.buffer = buffer;
+  // Route through padGains if volume control is present, else direct to destination
+  const outputNode = (typeof padGains !== 'undefined' && padGains[code])
+    ? padGains[code]
+    : audioCtx.destination;
+  source.connect(outputNode);
+  source.start(audioTime);
+}
+
+function scheduleLoop(trackIndex, loopStartAudioTime) {
+  const track = tracks[trackIndex];
+  if (track.state !== 'playing') return;
+
+  for (const { code, offsetSec } of track.events) {
+    scheduleHit(code, loopStartAudioTime + offsetSec);
+  }
+
+  const nextStartAudioTime = loopStartAudioTime + track.durationSec;
+  const delayMs = Math.max(track.durationSec * 1000 - 50, 0);
+  track.loopTimeoutId = setTimeout(
+    () => scheduleLoop(trackIndex, nextStartAudioTime),
+    delayMs
+  );
+}
+
+function startRecording(trackIndex) {
+  if (!ready) return;
+  const track = tracks[trackIndex];
+  if (track.state !== 'idle') return;
+  track.state = 'recording';
+  track.recordStartAudioTime = audioCtx.currentTime;
+  track.events = [];
+  updateLoopUI(trackIndex);
+}
+
+function stopRecording(trackIndex) {
+  if (!ready) return;
+  const track = tracks[trackIndex];
+  if (track.state !== 'recording') return;
+  const durationSec = audioCtx.currentTime - track.recordStartAudioTime;
+  if (durationSec < 0.2) {
+    // Too short — discard and return to idle
+    track.state = 'idle';
+    track.events = [];
+    updateLoopUI(trackIndex);
+    return;
+  }
+  track.durationSec = durationSec;
+  track.state = 'playing';
+  updateLoopUI(trackIndex);
+  scheduleLoop(trackIndex, audioCtx.currentTime + 0.02); // 20ms lookahead
+}
+
+function clearTrack(trackIndex) {
+  const track = tracks[trackIndex];
+  if (track.loopTimeoutId !== null) {
+    clearTimeout(track.loopTimeoutId);
+    track.loopTimeoutId = null;
+  }
+  track.state = 'idle';
+  track.events = [];
+  track.durationSec = 0;
+  updateLoopUI(trackIndex);
+}
+
+function updateLoopUI(trackIndex) {
+  const track = tracks[trackIndex];
+  const recBtn = document.getElementById(`loop-rec-${trackIndex}`);
+  const clearBtn = document.getElementById(`loop-clear-${trackIndex}`);
+  if (!recBtn || !clearBtn) return;
+
+  // Reset classes
+  recBtn.classList.remove('is-recording', 'is-playing');
+  recBtn.disabled = false;
+  clearBtn.disabled = true;
+
+  if (track.state === 'idle') {
+    recBtn.textContent = '● REC';
+  } else if (track.state === 'recording') {
+    recBtn.textContent = '■ STOP';
+    recBtn.classList.add('is-recording');
+  } else if (track.state === 'playing') {
+    recBtn.textContent = '▶ PLAYING';
+    recBtn.classList.add('is-playing');
+    recBtn.disabled = true;
+    clearBtn.disabled = false;
   }
 }
 
@@ -323,3 +439,28 @@ document.addEventListener('keydown', (e) => {
 document.getElementById('settings-btn').addEventListener('click', toggleSettings);
 document.getElementById('settings-close').addEventListener('click', toggleSettings);
 document.getElementById('settings-backdrop').addEventListener('click', toggleSettings);
+
+// Loop station button handlers
+document.addEventListener('click', (e) => {
+  const recBtn = e.target.closest('.loop-btn--rec');
+  const clearBtn = e.target.closest('.loop-btn--clear');
+
+  if (recBtn && !recBtn.disabled) {
+    const trackIndex = parseInt(recBtn.dataset.track, 10);
+    const track = tracks[trackIndex];
+    if (track.state === 'idle') {
+      if (!initialized) {
+        handleFirstInteraction().then(() => startRecording(trackIndex));
+      } else {
+        startRecording(trackIndex);
+      }
+    } else if (track.state === 'recording') {
+      stopRecording(trackIndex);
+    }
+  }
+
+  if (clearBtn && !clearBtn.disabled) {
+    const trackIndex = parseInt(clearBtn.dataset.track, 10);
+    clearTrack(trackIndex);
+  }
+});
