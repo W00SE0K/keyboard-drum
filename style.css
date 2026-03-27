@@ -22,7 +22,7 @@ body {
   z-index: 10;
 }
 
-.hidden { display: none; }
+.hidden { display: none !important; }
 
 .drum-kit {
   display: flex;
@@ -88,4 +88,264 @@ body {
   font-size: 0.85rem;
   text-align: center;
   max-width: 480px;
+}
+
+/* ── App layout ────────────────────────────────────────── */
+
+#app {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 40px;
+}
+
+/* ── Loop Station ─────────────────────────────────────── */
+
+.loop-station {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+}
+
+.loop-station__title {
+  font-size: 0.7rem;
+  letter-spacing: 0.15em;
+  color: #444;
+  text-transform: uppercase;
+}
+
+.loop-tracks {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.loop-track {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.loop-track__label {
+  font-size: 0.7rem;
+  letter-spacing: 0.1em;
+  color: #555;
+  width: 52px;
+}
+
+.loop-btn {
+  font-family: 'Courier New', monospace;
+  font-size: 0.75rem;
+  letter-spacing: 0.05em;
+  padding: 6px 14px;
+  border-radius: 4px;
+  border: 1px solid;
+  cursor: pointer;
+  background: transparent;
+  transition: opacity 0.1s;
+}
+
+.loop-btn:disabled {
+  opacity: 0.25;
+  cursor: default;
+}
+
+/* REC button — idle state */
+.loop-btn--rec {
+  color: #c04040;
+  border-color: #602020;
+}
+
+/* REC button — recording state */
+.loop-btn--rec.is-recording {
+  color: #ff4444;
+  border-color: #ff4444;
+  animation: loop-pulse 0.7s ease-in-out infinite alternate;
+}
+
+/* REC button — playing state */
+.loop-btn--rec.is-playing {
+  color: #40c060;
+  border-color: #206030;
+}
+
+/* CLEAR button */
+.loop-btn--clear {
+  color: #666;
+  border-color: #333;
+}
+
+.loop-btn--clear:not(:disabled) {
+  color: #aaa;
+  border-color: #555;
+}
+
+@keyframes loop-pulse {
+  from { opacity: 1; }
+  to   { opacity: 0.4; }
+}
+
+/* ── Settings button ───────────────────────────────────── */
+#settings-btn {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  z-index: 5;
+  background: transparent;
+  border: 1px solid #333;
+  color: #555;
+  font-size: 1rem;
+  width: 32px;
+  height: 32px;
+  border-radius: 4px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: border-color 0.1s, color 0.1s;
+}
+
+#settings-btn:hover {
+  border-color: #666;
+  color: #888;
+}
+
+/* ── Backdrop ──────────────────────────────────────────── */
+#settings-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 7;
+  background-color: rgba(0, 0, 0, 0.4);
+  display: none;
+}
+
+/* ── Drawer ────────────────────────────────────────────── */
+#settings-drawer {
+  position: fixed;
+  right: 0;
+  top: 0;
+  height: 100vh;
+  width: 280px;
+  background: #111;
+  border-left: 1px solid #333;
+  transform: translateX(100%);
+  transition: transform 0.25s ease;
+  z-index: 8;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+#settings-drawer.open {
+  transform: translateX(0);
+}
+
+.settings-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px;
+  border-bottom: 1px solid #222;
+  font-size: 0.85rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #666;
+  flex-shrink: 0;
+}
+
+#settings-close {
+  background: transparent;
+  border: none;
+  color: #555;
+  font-size: 1rem;
+  cursor: pointer;
+  padding: 4px 8px;
+}
+
+#settings-close:hover {
+  color: #888;
+}
+
+.settings-body {
+  padding: 16px;
+  flex: 1;
+}
+
+.volume-section-title {
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: #444;
+  margin-bottom: 8px;
+}
+
+.volume-divider {
+  border: none;
+  border-top: 1px solid #222;
+  margin: 16px 0;
+}
+
+.volume-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.volume-row .pad-key {
+  font-size: 0.75rem;
+  color: #666;
+  font-weight: bold;
+  width: 14px;
+  flex-shrink: 0;
+}
+
+.volume-row .pad-name {
+  font-size: 0.65rem;
+  color: #444;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.volume-row input[type=range] {
+  flex: 2;
+  -webkit-appearance: none;
+  appearance: none;
+  height: 2px;
+  background: #333;
+  border-radius: 1px;
+  outline: none;
+  cursor: pointer;
+}
+
+.volume-row input[type=range]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #4a4aff;
+  cursor: pointer;
+}
+
+.volume-row input[type=range]::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #4a4aff;
+  cursor: pointer;
+  border: none;
+}
+
+.volume-row .vol-value {
+  font-size: 0.65rem;
+  color: #444;
+  width: 28px;
+  text-align: right;
+  flex-shrink: 0;
 }

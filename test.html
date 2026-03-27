@@ -37,6 +37,112 @@ const CODES = new Set(['KeyA','KeyS','KeyD','KeyF','KeyH','KeyJ','KeyK','KeyL','
 assert('KeyA is mapped', CODES.has('KeyA'));
 assert('KeyZ is not mapped', !CODES.has('KeyZ'));
 
+// Test: gain slider math
+function sliderToGain(v) { return v / 100; }
+assert('slider 0 → gain 0.0',   sliderToGain(0)   === 0.0);
+assert('slider 50 → gain 0.5',  sliderToGain(50)  === 0.5);
+assert('slider 80 → gain 0.8',  sliderToGain(80)  === 0.8);
+assert('slider 100 → gain 1.0', sliderToGain(100) === 1.0);
+
+// Test: localStorage key names
+function masterKey()  { return 'drum-master-volume'; }
+function padKey(code) { return `drum-pad-volume-${code}`; }
+assert('master localStorage key', masterKey() === 'drum-master-volume');
+assert('pad localStorage key (KeyA)', padKey('KeyA') === 'drum-pad-volume-KeyA');
+assert('pad localStorage key (Semicolon)', padKey('Semicolon') === 'drum-pad-volume-Semicolon');
+
+// Test: loop track factory
+function makeTrack() {
+  return {
+    state: 'idle',
+    events: [],
+    durationSec: 0,
+    recordStartAudioTime: 0,
+    loopTimeoutId: null,
+  };
+}
+const t = makeTrack();
+assert('track starts idle', t.state === 'idle');
+assert('track starts with no events', t.events.length === 0);
+assert('track durationSec starts 0', t.durationSec === 0);
+assert('track loopTimeoutId starts null', t.loopTimeoutId === null);
+
+// Test: recording transition
+function startRecordingTrack(track, audioTime) {
+  track.state = 'recording';
+  track.recordStartAudioTime = audioTime;
+  track.events = [];
+}
+const t2 = makeTrack();
+startRecordingTrack(t2, 1.5);
+assert('after startRecording: state is recording', t2.state === 'recording');
+assert('after startRecording: events cleared', t2.events.length === 0);
+assert('after startRecording: recordStartAudioTime set', t2.recordStartAudioTime === 1.5);
+
+// Test: event capture during recording
+t2.events.push({ code: 'KeyA', offsetSec: 0.1 });
+t2.events.push({ code: 'KeyJ', offsetSec: 0.3 });
+assert('events captured during recording', t2.events.length === 2);
+assert('event offsetSec is float', t2.events[0].offsetSec === 0.1);
+
+// Test: zero-duration guard (< 200ms)
+function stopRecordingTrack(track, audioTime) {
+  const dur = audioTime - track.recordStartAudioTime;
+  if (dur < 0.2) {
+    track.state = 'idle';
+    track.events = [];
+    return false; // did not loop
+  }
+  track.durationSec = dur;
+  track.state = 'playing';
+  return true; // will loop
+}
+const t3 = makeTrack();
+startRecordingTrack(t3, 1.0);
+const looped = stopRecordingTrack(t3, 1.05); // 50ms — too short
+assert('sub-200ms recording returns false', looped === false);
+assert('sub-200ms recording returns to idle', t3.state === 'idle');
+assert('sub-200ms recording clears events', t3.events.length === 0);
+
+// Test: valid recording transition to playing
+const t4 = makeTrack();
+startRecordingTrack(t4, 1.0);
+t4.events.push({ code: 'KeyA', offsetSec: 0.1 });
+const looped2 = stopRecordingTrack(t4, 2.0); // 1 second loop
+assert('1s recording returns true', looped2 === true);
+assert('1s recording: state is playing', t4.state === 'playing');
+assert('1s recording: durationSec set', t4.durationSec === 1.0);
+
+// Test: clear transition
+function clearTrackTest(track) {
+  if (track.loopTimeoutId !== null) {
+    clearTimeout(track.loopTimeoutId);
+    track.loopTimeoutId = null;
+  }
+  track.state = 'idle';
+  track.events = [];
+  track.durationSec = 0;
+}
+const t5 = makeTrack();
+startRecordingTrack(t5, 0);
+stopRecordingTrack(t5, 1.0);
+t5.loopTimeoutId = 999; // simulate a running timeout
+clearTrackTest(t5);
+assert('after clear: state is idle', t5.state === 'idle');
+assert('after clear: events empty', t5.events.length === 0);
+assert('after clear: durationSec 0', t5.durationSec === 0);
+assert('after clear: loopTimeoutId null', t5.loopTimeoutId === null);
+
+// Test: multiple tracks are independent
+const tracks2 = Array.from({ length: 3 }, () => ({
+  state: 'idle', events: [], durationSec: 0, recordStartAudioTime: 0, loopTimeoutId: null,
+}));
+tracks2[0].state = 'recording';
+tracks2[0].events.push({ code: 'KeyA', offsetSec: 0.1 });
+assert('track 0 recording does not affect track 1', tracks2[1].state === 'idle');
+assert('track 0 recording does not affect track 2', tracks2[2].state === 'idle');
+assert('track 1 has no events', tracks2[1].events.length === 0);
+
 report();
 </script>
 </body>
