@@ -22,4 +22,29 @@ const PAD_DEFINITIONS = [
   { code: 'Space',    label: '⎵', sound: 'Kick (alt)',   file: 'kick.wav',         hand: 'left'  },
 ];
 
-// TODO: implement init, loadSamples, playSound, handleKey, renderPads
+function renderPads() {
+  const leftContainer = document.getElementById('left-pads');
+  const rightContainer = document.getElementById('right-pads');
+
+  for (const pad of PAD_DEFINITIONS) {
+    if (pad.code === 'Space') continue; // Space is a duplicate kick — don't show as separate pad
+
+    const el = document.createElement('div');
+    el.classList.add('pad');
+    el.id = `pad-${pad.code}`;
+    el.innerHTML = `
+      <span class="key-label">${pad.label}</span>
+      <span class="sound-name">${pad.sound}</span>
+    `;
+
+    if (pad.hand === 'left') {
+      leftContainer.appendChild(el);
+    } else {
+      rightContainer.appendChild(el);
+    }
+  }
+}
+
+renderPads();
+
+// TODO: implement init, loadSamples, playSound, handleKey
