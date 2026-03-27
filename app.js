@@ -163,6 +163,13 @@ function renderSettingsSliders() {
   }
 }
 
+function toggleSettings() {
+  const drawer = document.getElementById('settings-drawer');
+  const backdrop = document.getElementById('settings-backdrop');
+  const isOpen = drawer.classList.toggle('open');
+  backdrop.style.display = isOpen ? 'block' : 'none';
+}
+
 function playSound(code) {
   if (!ready) return;
   // Re-resume if browser suspended the context (e.g. background tab on mobile)
@@ -289,6 +296,12 @@ document.addEventListener('click', handleFirstInteraction);
 const MAPPED_CODES = new Set(PAD_DEFINITIONS.map(p => p.code));
 
 document.addEventListener('keydown', (e) => {
+  if (e.code === 'Tab') {
+    e.preventDefault();
+    toggleSettings();
+    return;
+  }
+
   // Always preventDefault for ALL mapped keys to prevent browser defaults
   // (Space scrolls page, L may open find bar in some browsers, etc.)
   // Do this BEFORE checking initialized so it applies on first keypress too.
@@ -306,3 +319,7 @@ document.addEventListener('keydown', (e) => {
   flashPad(e.code);
   // Note: Space has no pad element — flashPad('Space') silently no-ops (by design)
 });
+
+document.getElementById('settings-btn').addEventListener('click', toggleSettings);
+document.getElementById('settings-close').addEventListener('click', toggleSettings);
+document.getElementById('settings-backdrop').addEventListener('click', toggleSettings);
