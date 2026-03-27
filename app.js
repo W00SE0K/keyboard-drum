@@ -49,9 +49,41 @@ renderPads();
 
 // TODO: implement init, loadSamples, playSound, handleKey
 
-// loadSamples will be implemented in Task 4
 async function loadSamples() {
-  throw new Error('loadSamples not yet implemented');
+  // Cache by filename using Promises (not resolved values) so concurrent
+  // loads of the same file (Space + KeyA both use kick.wav) share one fetch.
+  const fileCache = {}; // { filename: Promise<AudioBuffer> }
+
+  function fetchAndDecode(filename) {
+    if (!fileCache[filename]) {
+      fileCache[filename] = fetch(`sounds/${filename}`)
+        .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.arrayBuffer(); })
+        .then(ab => audioCtx.decodeAudioData(ab));
+    }
+    return fileCache[filename];
+  }
+
+  const loadPromises = PAD_DEFINITIONS.map(async (pad) => {
+    try {
+      buffers[pad.code] = await fetchAndDecode(pad.file);
+    } catch (err) {
+      console.warn(`Failed to load ${pad.file}:`, err);
+      markPadUnavailable(pad.code);
+    }
+  });
+
+  await Promise.allSettled(loadPromises);
+
+  // Check if ALL pads failed
+  const anyLoaded = Object.keys(buffers).length > 0;
+  if (!anyLoaded) {
+    throw new Error('No samples could be loaded');
+  }
+}
+
+function markPadUnavailable(code) {
+  const el = document.getElementById(`pad-${code}`);
+  if (el) el.classList.add('unavailable');
 }
 
 function showGlobalError(msg) {
