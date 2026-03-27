@@ -83,6 +83,11 @@ async function init() {
     loading.classList.add('hidden');
     ready = true;
   } catch (err) {
+    console.error(err);
+    if (audioCtx) {
+      audioCtx.close();
+      audioCtx = null;
+    }
     loading.classList.add('hidden');
     if (err.message === 'Web Audio API not supported') {
       showGlobalError('Your browser does not support Web Audio API. Please use Chrome, Firefox, or Safari.');
@@ -97,7 +102,12 @@ let initialized = false;
 async function handleFirstInteraction() {
   if (initialized) return;
   initialized = true;
-  await init();
+  try {
+    await init();
+  } catch (err) {
+    // init() already shows a user-visible error; reset guard to allow retry
+    initialized = false;
+  }
 }
 
 // { once: true } — listener auto-removes after the first click
