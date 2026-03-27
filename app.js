@@ -117,7 +117,13 @@ function playSound(code) {
   }
 }
 
-function flashPad(code) { /* stub — implemented in Task 6 */ }
+function flashPad(code) {
+  const el = document.getElementById(`pad-${code}`);
+  if (!el) return;
+
+  el.classList.add('active');
+  setTimeout(() => el.classList.remove('active'), 100);
+}
 
 function showGlobalError(msg) {
   const el = document.createElement('div');
