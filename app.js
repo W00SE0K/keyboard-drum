@@ -58,7 +58,7 @@ async function loadSamples() {
     if (!fileCache[filename]) {
       fileCache[filename] = fetch(`sounds/${filename}`)
         .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.arrayBuffer(); })
-        .then(ab => audioCtx.decodeAudioData(ab));
+        .then(ab => new Promise((res, rej) => audioCtx.decodeAudioData(ab, res, rej)));
     }
     return fileCache[filename];
   }
@@ -142,6 +142,6 @@ async function handleFirstInteraction() {
   }
 }
 
-// { once: true } — listener auto-removes after the first click
-document.addEventListener('click', handleFirstInteraction, { once: true });
+// initialized guard handles deduplication; no { once: true } so retry is possible
+document.addEventListener('click', handleFirstInteraction);
 // Note: keydown listener is added in Task 5 — only one keydown listener total
